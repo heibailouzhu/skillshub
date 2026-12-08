@@ -141,9 +141,8 @@ CLI 位于 `cli/`，使用 Rust + clap，命令名为 `skhub`。
 
 配置模型：
 
-- 全局配置
-- 项目配置：`.skhub/config.json`
-- 安装状态：`.skhub/installs.json`
+- 全局配置：操作系统配置目录下的 `config.json`（`ProjectDirs("ai", "SkillShub", "skhub")`），登录凭证另存同目录的 `auth.json`
+- 安装状态：`installs.json`，不在项目目录里，放在系统临时目录 `skillshub/state/<cwd 的 SHA-256>/installs.json`
 
 当前安装目标：
 

@@ -13,7 +13,7 @@ fn generate_test_username() -> String {
 
 // 辅助函数：获取测试 API URL
 fn get_test_api_url() -> String {
-    std::env::var("TEST_API_URL").unwrap_or_else(|_| "http://localhost:3000".to_string())
+    std::env::var("TEST_API_URL").unwrap_or_else(|_| "http://localhost:8080".to_string())
 }
 
 // 辅助函数：注册测试用户
@@ -629,7 +629,7 @@ async fn test_create_rating() {
                     .post(&format!("{}/api/skills/{}/rating", base_url, skill_id))
                     .header("Authorization", format!("Bearer {}", token))
                     .json(&json!({
-                        "score": 5
+                        "rating": 5
                     }))
                     .send()
                     .await;
@@ -637,14 +637,16 @@ async fn test_create_rating() {
                 match response {
                     Ok(resp) if resp.status().is_success() => {
                         let body: serde_json::Value = resp.json().await.unwrap();
-                        assert_eq!(body["score"], 5);
+                        assert_eq!(body["rating"], 5);
                         println!("Create rating test passed");
                     }
                     Ok(resp) => {
-                        eprintln!("Create rating failed with status: {}", resp.status());
+                        let status = resp.status();
+                        let body = resp.text().await.unwrap_or_default();
+                        panic!("Create rating failed with status: {status}, body: {body}");
                     }
                     Err(e) => {
-                        eprintln!("Create rating request failed: {}", e);
+                        panic!("Create rating request failed: {e}");
                     }
                 }
             } else {
@@ -669,15 +671,24 @@ async fn test_get_rating_stats() {
         if let Some(token) = login_test_user(&client, &base_url, username).await {
             // 创建技能
             if let Some(skill_id) = create_test_skill(&client, &base_url, &token).await {
-                // 先评分
-                let _ = client
+                // 先评分（失败即 fail，不再静默跳过）
+                let rate_resp = client
                     .post(&format!("{}/api/skills/{}/rating", base_url, skill_id))
                     .header("Authorization", format!("Bearer {}", token))
                     .json(&json!({
-                        "score": 4
+                        "rating": 4
                     }))
                     .send()
                     .await;
+                match rate_resp {
+                    Ok(resp) if resp.status().is_success() => {}
+                    Ok(resp) => {
+                        let status = resp.status();
+                        let body = resp.text().await.unwrap_or_default();
+                        panic!("Setup rating failed with status: {status}, body: {body}");
+                    }
+                    Err(e) => panic!("Setup rating request failed: {e}"),
+                }
 
                 // 获取评分统计
                 let response = client
@@ -688,17 +699,34 @@ async fn test_get_rating_stats() {
                 match response {
                     Ok(resp) if resp.status().is_success() => {
                         let body: serde_json::Value = resp.json().await.unwrap();
-                        assert!(body.get("total_ratings").is_some());
-                        assert!(body.get("average_rating").is_some());
+                        assert_eq!(body["total_ratings"], 1);
+                        assert_eq!(body["average_rating"].as_f64().unwrap(), 4.0);
                         println!("Get rating stats test passed");
                     }
                     Ok(resp) => {
-                        eprintln!("Get rating stats failed with status: {}", resp.status());
+                        let status = resp.status();
+                        let body = resp.text().await.unwrap_or_default();
+                        panic!("Get rating stats failed with status: {status}, body: {body}");
                     }
                     Err(e) => {
-                        eprintln!("Get rating stats request failed: {}", e);
+                        panic!("Get rating stats request failed: {e}");
                     }
                 }
+
+                // 触发器应已把聚合写回 skills 表：详情里的 rating_avg/count 也得是 4.0 / 1
+                let detail_resp = client
+                    .get(&format!("{}/api/skills/{}", base_url, skill_id))
+                    .send()
+                    .await
+                    .unwrap();
+                assert!(
+                    detail_resp.status().is_success(),
+                    "Get skill detail failed with status: {}",
+                    detail_resp.status()
+                );
+                let detail: serde_json::Value = detail_resp.json().await.unwrap();
+                assert_eq!(detail["skill"]["rating_avg"].as_f64().unwrap(), 4.0);
+                assert_eq!(detail["skill"]["rating_count"], 1);
             } else {
                 eprintln!("Failed to create test skill");
             }

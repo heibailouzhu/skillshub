@@ -6,7 +6,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::fs;
 
-pub const DEFAULT_REPOSITORY: &str = "http://127.0.0.1:3000";
+pub const DEFAULT_REPOSITORY: &str = "http://127.0.0.1:8080";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkhubConfig {

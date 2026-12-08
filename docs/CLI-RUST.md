@@ -34,9 +34,9 @@ Current Rust CLI rules:
 
 ## Install Targets
 
-- `--codex` installs to `.agents/skills/<slug>/`
+- `--codex` installs to `.codex/skills/<slug>/` and maintains a managed reference block in `.codex/AGENTS.md`
 - `--cursor` installs to `.cursor/rules/skhub-<slug>.mdc`
-- `--claude` installs to `.skhub/claude/skills/<slug>.md` and updates `CLAUDE.md`
+- `--claude` installs to `.claude/skills/<slug>/` and maintains a managed reference block in `CLAUDE.md`
 - `--openclaw` installs to `skills/<slug>/`
 
 ## API Dependencies

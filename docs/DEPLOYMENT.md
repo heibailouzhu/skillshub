@@ -9,12 +9,11 @@
 - `backend`
 - `frontend`
 
-默认端口：
+默认端口（宿主机可见的只有这两个）：
 
 - 前端：`80`
 - 后端：`8080`
-- PostgreSQL：`5432`
-- Redis：`6379`
+- PostgreSQL 和 Redis 默认不对宿主机暴露，只在 compose 内部网络里互通；本地调试才临时加 `127.0.0.1:5432:5432` / `127.0.0.1:6379:6379` 的回环映射。
 
 ## 前置要求
 
@@ -26,8 +25,18 @@
 ```bash
 git clone https://github.com/heibailouzhu/skillshub.git
 cd skillshub
+cp .env.example .env
+# 把 .env 里的 POSTGRES_PASSWORD 和 JWT_SECRET 换成你自己的强随机值：
+#   openssl rand -hex 32
 docker compose up -d --build
 ```
+
+注意：`POSTGRES_PASSWORD` 和 `JWT_SECRET` 没有默认值，`.env` 里缺了或空着，
+compose 会直接拒绝启动；`JWT_SECRET` 少于 32 个字符或像占位符，后端启动时也会
+拒绝。`.env` 已加入 `.gitignore`，不要提交。
+
+上传的技能包存在 `skillshub_storage` 这个 named volume（挂到后端容器的
+`/app/storage`），`docker compose down` 不会丢包；只有 `down -v` 会删卷。
 
 首次启动后可检查：
 
@@ -49,21 +58,20 @@ docker compose logs -f frontend
 - `backend` 容器直接暴露在 `8080`
 - 容器间连接使用 compose 内部网络
 
-## 默认配置
+## 配置
 
-当前 `docker-compose.yml` 使用以下默认值：
+`docker-compose.yml` 里没有写死的密码或密钥，全部来自项目根目录的 `.env`：
 
-- PostgreSQL 用户：`skillshub`
-- PostgreSQL 密码：`skillshub_password`
+- PostgreSQL 用户：`skillshub`（固定）
+- PostgreSQL 密码：`.env` 里的 `POSTGRES_PASSWORD`
 - PostgreSQL 数据库：`skillshub`
-- Redis 地址：`redis://redis:6379`
-- Backend 数据库地址：`postgresql://skillshub:skillshub_password@postgres:5432/skillshub`
+- Redis 地址：`redis://redis:6379`（仅内部网络）
+- Backend 数据库地址：`postgresql://skillshub:${POSTGRES_PASSWORD}@postgres:5432/skillshub`
+- `JWT_SECRET`：`.env` 里提供，至少 32 个字符，不能是占位符
 
-生产环境建议至少修改：
-
-- PostgreSQL 密码
-- `JWT_SECRET`
-- `RUST_LOG`
+管理员账号不在 `.env` 模板里，首次启动前在 `docker-compose.yml` 的
+`backend` → `environment` 里另加 `ADMIN_USERNAME` / `ADMIN_EMAIL` /
+`ADMIN_PASSWORD`（至少 12 个字符）；三项缺任何一项都会跳过管理员初始化。
 
 ## 常用运维命令
 
@@ -161,6 +169,8 @@ docker compose up -d --build
 
 优先检查：
 
+- `.env` 里 `POSTGRES_PASSWORD` / `JWT_SECRET` 是否填了（缺了 compose 直接拒绝启动）
+- `JWT_SECRET` 是否至少 32 个字符、不是占位符（后端启动时会校验并拒绝）
 - PostgreSQL 是否健康
 - 数据库账号密码是否与 compose 一致
 - `JWT_SECRET` 是否已设置

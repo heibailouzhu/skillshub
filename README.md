@@ -22,7 +22,7 @@ It includes:
 
 - Backend implemented and covered by automated tests
 - Frontend implemented and wired to the backend API
-- Rust CLI implemented with `config`, `login`, `logout`, `whoami`, `package`, `publish`, and `install`
+- Rust CLI implemented with `config`, `login`, `logout`, `whoami`, `package`, `publish`, `install`, and `uninstall`
 - Docker Compose deployment available for the full stack
 
 ## Core Capabilities
@@ -135,13 +135,12 @@ cargo build --release
 ```
 
 Point it at the local backend (the CLI default repository is
-`http://127.0.0.1:3000`, which is not where Compose runs the backend), log in
+`http://127.0.0.1:8080`, the same port Compose runs the backend on), log in
 as the admin you bootstrapped, and publish the bundled example. The title and
 version are read from `examples/hello-skill/SKILL.md` frontmatter, so no
 `--title` is needed, and the skill is published immediately, ready to install:
 
 ```bash
-./target/release/skhub config set-repo http://localhost:8080
 ./target/release/skhub login -u admin -p <your ADMIN_PASSWORD>
 ./target/release/skhub publish --from ../examples/hello-skill
 ```

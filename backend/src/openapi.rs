@@ -47,7 +47,7 @@ use utoipa::OpenApi;
         crate::handlers::versions::rollback_version,
     ),
     servers(
-        (url = "http://localhost:3000", description = "Development server"),
+        (url = "http://localhost:8080", description = "Development server"),
     )
 )]
 pub struct ApiDoc;

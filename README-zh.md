@@ -16,13 +16,13 @@ SkillShub 是一个本地优先、自托管的技能平台，适合个人、团�
 
 - Rust 后端 API，提供认证、技能管理、版本、评论、收藏、评分和 registry bundle 分发
 - React 前端，用于浏览和管理技能
-- TypeScript CLI，命令名为 `skhub`，可把技能安装到 Codex、Cursor、Claude Code 和 OpenClaw 项目中
+- Rust CLI，命令名为 `skhub`，可把技能安装到 Codex、Cursor、Claude Code 和 OpenClaw 项目中
 
 ## 当前状态
 
 - 后端已实现，并带有自动化测试
 - 前端已实现，并接入后端 API
-- CLI 已实现 `install`、`config`，并保留 `login` 能力供后续扩展
+- Rust CLI 已实现 `config`、`login`、`logout`、`whoami`、`package`、`publish`、`install` 和 `uninstall`
 - 已提供完整 Docker Compose 部署方式
 
 ## 核心能力
@@ -122,13 +122,12 @@ cd cli
 cargo build --release
 ```
 
-把 CLI 指向本地后端（CLI 默认仓库地址是 `http://127.0.0.1:3000`，Compose
-的后端并不在这个地址），用刚初始化的管理员登录，再发布自带的示例。
+把 CLI 指向本地后端（CLI 默认仓库地址就是 `http://127.0.0.1:8080`，和 Compose
+的后端同一个端口，不用改），用刚初始化的管理员登录，再发布自带的示例。
 标题和版本从 `examples/hello-skill/SKILL.md` 的 frontmatter 读取，不需要加
 `--title`；发布后立即生效，可以直接安装：
 
 ```bash
-./target/release/skhub config set-repo http://localhost:8080
 ./target/release/skhub login -u admin -p <你的 ADMIN_PASSWORD>
 ./target/release/skhub publish --from ../examples/hello-skill
 ```
