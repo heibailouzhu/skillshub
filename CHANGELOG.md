@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed / 修复
 - Restored CI (GitHub Actions) / 恢复 CI（GitHub Actions）
+- Frontend tests now match the current UI: pages render inside `I18nProvider` + `ThemeProvider` + router (new `src/test-utils.tsx`), Badge/Button assertions updated to the CSS-variable / rounded-full styles, and page-test copy updated to the current Chinese strings / 前端测试按当前 UI 修好：页面在 `I18nProvider` + `ThemeProvider` + 路由内渲染（新增 `src/test-utils.tsx`），Badge/Button 断言改为 CSS 变量 / 圆角新样式，页面文案改为当前中文
+- Upgraded `sqlx` 0.7 to 0.8: Rust 1.100 removed the never-type fallback, so `sqlx-postgres` 0.7.4 no longer compiles (15 × `E0277`, trait bound `!: Decode`); 0.8.6 builds and passes all backend tests under rustc 1.100.1 / `sqlx` 0.7 升 0.8：Rust 1.100 移除了 never-type 回退，`sqlx-postgres` 0.7.4 编不过（15 处 `E0277`）；0.8.6 在 rustc 1.100.1 下编译通过、后端测试全绿
 - Integration rating tests sent `{"score": …}` while the handler expects `{"rating": …}`, and swallowed non-200 responses with `eprintln!`; both tests now send `rating`, fail hard on non-200, and assert the stats plus the trigger-synced `rating_avg` / `rating_count` on the skill detail / 集成评分测试发的字段是错的 `{"score": …}`（handler 要的是 `{"rating": …}`），且非 200 只打印不失败；现已改对字段、非 200 直接失败，并断言统计值与触发器同步后的详情聚合字段
 
 ---
