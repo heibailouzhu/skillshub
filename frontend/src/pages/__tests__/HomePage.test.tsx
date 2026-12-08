@@ -1,8 +1,8 @@
 ﻿import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { screen, waitFor } from '@testing-library/react';
 import HomePage from '../HomePage';
-import { I18nProvider } from '../../i18n';
+import { renderWithProviders } from '../../test-utils';
+import i18n from '../../i18n.config';
 import * as skills from '../../api/skills';
 
 vi.mock('../../api/skills', () => ({
@@ -24,23 +24,20 @@ vi.mock('react-router-dom', async () => {
 });
 
 function renderPage() {
-  return render(
-    <I18nProvider>
-      <BrowserRouter>
-        <HomePage />
-      </BrowserRouter>
-    </I18nProvider>,
-  );
+  return renderWithProviders(<HomePage />);
 }
 
 describe('HomePage', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    // The en-US test below switches i18n language; reset so the remaining
+    // tests (which assert the Chinese copy) start from zh-CN.
+    await i18n.changeLanguage('zh-CN');
   });
 
   it('renders Chinese homepage content by default for zh locale', async () => {
-    window.localStorage.setItem('skillshub-locale', 'zh-CN');
+    await i18n.changeLanguage('zh-CN');
     vi.mocked(skills.getSkills).mockResolvedValue({ skills: [], total: 0, page: 1, page_size: 6 });
     vi.mocked(skills.getPopularCategories).mockResolvedValue([]);
     vi.mocked(skills.getPopularTags).mockResolvedValue([]);
@@ -55,7 +52,7 @@ describe('HomePage', () => {
   });
 
   it('renders English homepage content for en locale', async () => {
-    window.localStorage.setItem('skillshub-locale', 'en-US');
+    await i18n.changeLanguage('en-US');
     vi.mocked(skills.getSkills).mockResolvedValue({ skills: [], total: 0, page: 1, page_size: 6 });
     vi.mocked(skills.getPopularCategories).mockResolvedValue([]);
     vi.mocked(skills.getPopularTags).mockResolvedValue([]);
@@ -129,7 +126,8 @@ describe('HomePage', () => {
 
     await waitFor(() => {
       expect(screen.getAllByText('Test Skill 1').length).toBeGreaterThan(0);
-      expect(screen.getByText('Description 1')).toBeInTheDocument();
+      // The skill shows up in both the featured and latest sections.
+      expect(screen.getAllByText('Description 1').length).toBeGreaterThan(0);
     });
   });
 

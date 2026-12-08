@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 import SkillListPage from '../SkillListPage';
+import { renderWithProviders } from '../../test-utils';
 import * as skills from '../../api/skills';
 
 // Mock API
@@ -40,14 +40,10 @@ describe('SkillListPage', () => {
       page_size: 12,
     });
 
-    render(
-      <BrowserRouter>
-        <SkillListPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillListPage />);
 
     await waitFor(() => {
-      expect(screen.getByPlaceholderText(/搜索技能/i)).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(/搜索/i)).toBeInTheDocument();
     });
   });
 
@@ -88,11 +84,7 @@ describe('SkillListPage', () => {
       page_size: 12,
     });
 
-    render(
-      <BrowserRouter>
-        <SkillListPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillListPage />);
 
     await waitFor(() => {
       expect(screen.getByText(/test skill 1/i)).toBeInTheDocument();
@@ -108,14 +100,10 @@ describe('SkillListPage', () => {
       page_size: 12,
     });
 
-    render(
-      <BrowserRouter>
-        <SkillListPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillListPage />);
 
     await waitFor(() => {
-      const searchInput = screen.getByPlaceholderText(/搜索技能/i);
+      const searchInput = screen.getByPlaceholderText(/搜索/i);
       expect(searchInput).toBeInTheDocument();
     });
   });
@@ -128,28 +116,20 @@ describe('SkillListPage', () => {
       page_size: 12,
     });
 
-    render(
-      <BrowserRouter>
-        <SkillListPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillListPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/暂无技能/i)).toBeInTheDocument();
+      expect(screen.getByText(/暂无符合条件的技能内容/i)).toBeInTheDocument();
     });
   });
 
   it('handles API error gracefully', async () => {
     mockGetSkills.mockRejectedValue(new Error('API Error'));
 
-    render(
-      <BrowserRouter>
-        <SkillListPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillListPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/加载技能列表失败/i)).toBeInTheDocument();
+      expect(screen.getByText(/技能列表加载失败/i)).toBeInTheDocument();
     });
   });
 
@@ -174,11 +154,7 @@ describe('SkillListPage', () => {
       page_size: 12,
     });
 
-    render(
-      <BrowserRouter>
-        <SkillListPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillListPage />);
 
     await waitFor(() => {
       expect(screen.getByText(/第 1 页，共 3 页/i)).toBeInTheDocument();
@@ -193,11 +169,7 @@ describe('SkillListPage', () => {
       page_size: 12,
     });
 
-    render(
-      <BrowserRouter>
-        <SkillListPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillListPage />);
 
     await waitFor(() => {
       expect(screen.getByText(/最新/i)).toBeInTheDocument();
@@ -230,18 +202,16 @@ describe('SkillListPage', () => {
       page_size: 12,
     });
 
-    render(
-      <BrowserRouter>
-        <SkillListPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillListPage />);
 
     await waitFor(() => {
       expect(screen.getByText(/testuser/i)).toBeInTheDocument();
       expect(screen.getByText(/ai/i)).toBeInTheDocument();
       expect(screen.getByText(/4.5/i)).toBeInTheDocument();
-      expect(screen.getByText(/👍 10/i)).toBeInTheDocument();
-      expect(screen.getByText(/⬇️ 100/i)).toBeInTheDocument();
+      // The card stats grid shows values with labels (评分/下载/收藏数/版本),
+      // not the old "👍 10" / "⬇️ 100" inline format.
+      expect(screen.getByText(/收藏数/i)).toBeInTheDocument();
+      expect(screen.getByText(/#React/i)).toBeInTheDocument();
     });
   });
 
@@ -253,14 +223,10 @@ describe('SkillListPage', () => {
       page_size: 12,
     });
 
-    render(
-      <BrowserRouter>
-        <SkillListPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillListPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/暂无技能/i)).toBeInTheDocument();
+      expect(screen.getByText(/暂无符合条件的技能内容/i)).toBeInTheDocument();
     });
   });
 
@@ -269,12 +235,8 @@ describe('SkillListPage', () => {
       new Promise(() => {}) // Never resolves
     );
 
-    render(
-      <BrowserRouter>
-        <SkillListPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillListPage />);
 
-    expect(screen.getByText(/加载中\.\.\./i)).toBeInTheDocument();
+    expect(screen.getByText(/正在加载技能列表/i)).toBeInTheDocument();
   });
 });

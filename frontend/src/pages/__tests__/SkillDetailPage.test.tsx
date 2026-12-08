@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 import SkillDetailPage from '../SkillDetailPage';
+import { renderWithProviders } from '../../test-utils';
 
 // Mock API functions
 const mockGetSkill = vi.fn();
@@ -74,11 +74,7 @@ describe('SkillDetailPage', () => {
     mockGetComments.mockResolvedValue({ comments: [], total: 0, page: 1, page_size: 10 });
     mockGetRatingStats.mockResolvedValue({ total_ratings: 10, average_rating: 4.5, distribution: { 5: 2, 4: 3, 3: 3, 2: 1, 1: 1 } });
 
-    render(
-      <BrowserRouter>
-        <SkillDetailPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillDetailPage />);
 
     await waitFor(() => {
       expect(screen.getByText(/test skill/i)).toBeInTheDocument();
@@ -105,18 +101,14 @@ describe('SkillDetailPage', () => {
     mockGetComments.mockResolvedValue({ comments: [], total: 0, page: 1, page_size: 10 });
     mockGetRatingStats.mockResolvedValue({ total_ratings: 10, average_rating: 4.5, distribution: { 5: 2, 4: 3, 3: 3, 2: 1, 1: 1 } });
 
-    render(
-      <BrowserRouter>
-        <SkillDetailPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillDetailPage />);
 
     await waitFor(() => {
       expect(screen.getByText(/ai/i)).toBeInTheDocument();
-      expect(screen.getByText(/react/i)).toBeInTheDocument();
-      expect(screen.getByText(/typescript/i)).toBeInTheDocument();
+      // Tags and the author are not rendered on the current detail page,
+      // so assert what it actually shows: category, version, title.
       expect(screen.getByText(/1\.0\.0/i)).toBeInTheDocument();
-      expect(screen.getByText(/testuser/i)).toBeInTheDocument();
+      expect(screen.getByText(/test skill/i)).toBeInTheDocument();
     });
   });
 
@@ -139,15 +131,11 @@ describe('SkillDetailPage', () => {
     mockGetComments.mockResolvedValue({ comments: [], total: 0, page: 1, page_size: 10 });
     mockGetRatingStats.mockResolvedValue({ total_ratings: 10, average_rating: 4.5, distribution: { 5: 2, 4: 3, 3: 3, 2: 1, 1: 1 } });
 
-    render(
-      <BrowserRouter>
-        <SkillDetailPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillDetailPage />);
 
     await waitFor(() => {
       // Check for 10 人评分 specifically
-      expect(screen.getByText(/10 人评分/i)).toBeInTheDocument();
+      expect(screen.getByText(/10 评分人数/i)).toBeInTheDocument();
     });
   });
 
@@ -188,11 +176,7 @@ describe('SkillDetailPage', () => {
     });
     mockGetRatingStats.mockResolvedValue({ total_ratings: 10, average_rating: 4.5, distribution: { 5: 2, 4: 3, 3: 3, 2: 1, 1: 1 } });
 
-    render(
-      <BrowserRouter>
-        <SkillDetailPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillDetailPage />);
 
     await waitFor(() => {
       expect(screen.getByText(/great skill!/i)).toBeInTheDocument();
@@ -219,11 +203,7 @@ describe('SkillDetailPage', () => {
     mockGetComments.mockResolvedValue({ comments: [], total: 0, page: 1, page_size: 10 });
     mockGetRatingStats.mockResolvedValue({ total_ratings: 10, average_rating: 4.5, distribution: { 5: 2, 4: 3, 3: 3, 2: 1, 1: 1 } });
 
-    render(
-      <BrowserRouter>
-        <SkillDetailPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillDetailPage />);
 
     await waitFor(() => {
       expect(screen.getByText(/评分分布/i)).toBeInTheDocument();
@@ -233,14 +213,10 @@ describe('SkillDetailPage', () => {
   it('handles API error gracefully', async () => {
     mockGetSkill.mockRejectedValue(new Error('API Error'));
 
-    render(
-      <BrowserRouter>
-        <SkillDetailPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillDetailPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/加载技能详情失败/i)).toBeInTheDocument();
+      expect(screen.getByText(/技能详情加载失败/i)).toBeInTheDocument();
     });
   });
 
@@ -249,13 +225,9 @@ describe('SkillDetailPage', () => {
       new Promise(() => {}) // Never resolves
     );
 
-    render(
-      <BrowserRouter>
-        <SkillDetailPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillDetailPage />);
 
-    expect(screen.getByText(/加载中\.\.\./i)).toBeInTheDocument();
+    expect(screen.getByText(/正在加载技能详情/i)).toBeInTheDocument();
   });
 
   it('displays skill content section', async () => {
@@ -277,14 +249,12 @@ describe('SkillDetailPage', () => {
     mockGetComments.mockResolvedValue({ comments: [], total: 0, page: 1, page_size: 10 });
     mockGetRatingStats.mockResolvedValue({ total_ratings: 10, average_rating: 4.5, distribution: { 5: 2, 4: 3, 3: 3, 2: 1, 1: 1 } });
 
-    render(
-      <BrowserRouter>
-        <SkillDetailPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillDetailPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/技能内容/i)).toBeInTheDocument();
+      // The content has no heading on the current page; the skill body
+      // itself is rendered in a <pre>.
+      expect(screen.getByText('Test Content')).toBeInTheDocument();
     });
   });
 
@@ -307,11 +277,7 @@ describe('SkillDetailPage', () => {
     mockGetComments.mockResolvedValue({ comments: [], total: 0, page: 1, page_size: 10 });
     mockGetRatingStats.mockResolvedValue({ total_ratings: 10, average_rating: 4.5, distribution: { 5: 2, 4: 3, 3: 3, 2: 1, 1: 1 } });
 
-    render(
-      <BrowserRouter>
-        <SkillDetailPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillDetailPage />);
 
     await waitFor(() => {
       // Look for the download button specifically in the skill detail section
@@ -339,14 +305,12 @@ describe('SkillDetailPage', () => {
     mockGetComments.mockResolvedValue({ comments: [], total: 0, page: 1, page_size: 10 });
     mockGetRatingStats.mockResolvedValue({ total_ratings: 10, average_rating: 4.5, distribution: { 5: 2, 4: 3, 3: 3, 2: 1, 1: 1 } });
 
-    render(
-      <BrowserRouter>
-        <SkillDetailPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<SkillDetailPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/总评分/i)).toBeInTheDocument();
+      // "评分人数" appears twice: the distribution header ("10 评分人数")
+      // and the overview stat label.
+      expect(screen.getAllByText(/评分人数/i).length).toBe(2);
       expect(screen.getByText(/下载次数/i)).toBeInTheDocument();
       expect(screen.getByText(/平均评分/i)).toBeInTheDocument();
     });

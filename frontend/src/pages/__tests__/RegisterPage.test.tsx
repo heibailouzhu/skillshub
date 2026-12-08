@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 import RegisterPage from '../RegisterPage';
+import { renderWithProviders } from '../../test-utils';
 
 // Mock API function
 const mockRegister = vi.fn();
 
 vi.mock('../../api/auth', () => ({
-  register: () => mockRegister(),
+  register: (...args: unknown[]) => mockRegister(...args),
 }));
 
 // Mock Router
@@ -35,11 +35,7 @@ describe('RegisterPage', () => {
   });
 
   it('renders registration form correctly', () => {
-    render(
-      <BrowserRouter>
-        <RegisterPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<RegisterPage />);
 
     // Check for header text
     const registerTexts = screen.getAllByText(/注册/i);
@@ -54,11 +50,7 @@ describe('RegisterPage', () => {
   });
 
   it('shows validation error for short username', async () => {
-    render(
-      <BrowserRouter>
-        <RegisterPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<RegisterPage />);
 
     const usernameInput = screen.getByLabelText(/用户名/i);
     const registerForm = usernameInput.closest('form');
@@ -69,22 +61,24 @@ describe('RegisterPage', () => {
     }
 
     await waitFor(() => {
-      expect(screen.getByText(/用户名长度必须在 3-50 个字符之间/i)).toBeInTheDocument();
+      expect(screen.getByText(/用户名长度需在 3 到 50 个字符之间/i)).toBeInTheDocument();
     });
   });
 
   it('shows validation error for invalid email', async () => {
-    render(
-      <BrowserRouter>
-        <RegisterPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<RegisterPage />);
 
+    const usernameInput = screen.getByLabelText(/用户名/i);
     const emailInput = screen.getByLabelText(/邮箱/i);
+    const passwordInput = screen.getByLabelText(/密码/i);
     const registerForm = emailInput.closest('form');
 
     if (registerForm) {
+      // Fill the other fields validly: validation runs username first,
+      // so an empty username would fail before the email check is reached.
+      fireEvent.change(usernameInput, { target: { value: 'testuser' } });
       fireEvent.change(emailInput, { target: { value: 'invalid-email' } });
+      fireEvent.change(passwordInput, { target: { value: 'password123' } });
       fireEvent.submit(registerForm);
     }
 
@@ -94,16 +88,18 @@ describe('RegisterPage', () => {
   });
 
   it('shows validation error for short password', async () => {
-    render(
-      <BrowserRouter>
-        <RegisterPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<RegisterPage />);
 
+    const usernameInput = screen.getByLabelText(/用户名/i);
+    const emailInput = screen.getByLabelText(/邮箱/i);
     const passwordInput = screen.getByLabelText(/密码/i);
     const registerForm = passwordInput.closest('form');
 
     if (registerForm) {
+      // Fill the other fields validly: validation runs username, then
+      // email, then password.
+      fireEvent.change(usernameInput, { target: { value: 'testuser' } });
+      fireEvent.change(emailInput, { target: { value: 'test@example.com' } });
       fireEvent.change(passwordInput, { target: { value: '123' } });
       fireEvent.submit(registerForm);
     }
@@ -115,15 +111,12 @@ describe('RegisterPage', () => {
 
   it('handles registration successfully', async () => {
     mockRegister.mockResolvedValue({
+      token: 'test-token',
       user_id: '123',
       username: 'testuser',
     });
 
-    render(
-      <BrowserRouter>
-        <RegisterPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<RegisterPage />);
 
     const usernameInput = screen.getByLabelText(/用户名/i);
     const emailInput = screen.getByLabelText(/邮箱/i);
@@ -161,11 +154,7 @@ describe('RegisterPage', () => {
       new Error('Username already exists')
     );
 
-    render(
-      <BrowserRouter>
-        <RegisterPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<RegisterPage />);
 
     const usernameInput = screen.getByLabelText(/用户名/i);
     const emailInput = screen.getByLabelText(/邮箱/i);
@@ -186,24 +175,20 @@ describe('RegisterPage', () => {
   });
 
   it('navigates to login page when clicking login link', () => {
-    render(
-      <BrowserRouter>
-        <RegisterPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<RegisterPage />);
 
-    const loginLink = screen.getByText(/已有账户/i).nextElementSibling;
-    expect(loginLink?.textContent).toContain('登录');
+    // The hint text is "已有账号？" (t.auth.alreadyHaveAccount); the link
+    // itself just says "登录". The Navbar has a login link too, so check
+    // that one of them points at /login.
+    expect(screen.getByText(/已有账号/i)).toBeInTheDocument();
+    const loginLinks = screen.getAllByRole('link', { name: '登录' });
+    expect(loginLinks.some((l) => l.getAttribute('href') === '/login')).toBe(true);
   });
 
   it('shows loading state during registration', async () => {
     mockRegister.mockReturnValue(new Promise(() => {}));
 
-    render(
-      <BrowserRouter>
-        <RegisterPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<RegisterPage />);
 
     const usernameInput = screen.getByLabelText(/用户名/i);
     const emailInput = screen.getByLabelText(/邮箱/i);
@@ -219,7 +204,7 @@ describe('RegisterPage', () => {
     }
 
     await waitFor(() => {
-      expect(screen.getByText(/注册中\.\.\./i)).toBeInTheDocument();
+      expect(screen.getByText(/加载中/i)).toBeInTheDocument();
     });
   });
 });

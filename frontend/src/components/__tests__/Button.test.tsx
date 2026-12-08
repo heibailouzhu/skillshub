@@ -37,13 +37,13 @@ describe('Button', () => {
   it('applies primary variant', () => {
     const { container } = render(<Button variant="primary">Primary</Button>);
     const button = container.querySelector('button');
-    expect(button).toHaveClass('bg-blue-600', 'hover:bg-blue-700');
+    expect(button).toHaveClass('bg-[var(--brand)]');
   });
 
   it('applies danger variant', () => {
     const { container } = render(<Button variant="danger">Danger</Button>);
     const button = container.querySelector('button');
-    expect(button).toHaveClass('bg-red-600', 'hover:bg-red-700');
+    expect(button).toHaveClass('bg-[var(--danger)]');
   });
 
   it('applies different sizes', () => {

@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
 import LoginPage from '../LoginPage';
+import { renderWithProviders } from '../../test-utils';
 
 // Mock API function
 const mockLogin = vi.fn();
 
 vi.mock('../../api/auth', () => ({
-  login: () => mockLogin(),
+  login: (...args: unknown[]) => mockLogin(...args),
 }));
 
 // Mock Router
@@ -35,11 +35,7 @@ describe('LoginPage', () => {
   });
 
   it('renders login form correctly', () => {
-    render(
-      <BrowserRouter>
-        <LoginPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<LoginPage />);
 
     // Get all login text elements and check if at least one is in the header
     const loginTexts = screen.getAllByText(/登录/i);
@@ -58,11 +54,7 @@ describe('LoginPage', () => {
       username: 'testuser',
     });
 
-    render(
-      <BrowserRouter>
-        <LoginPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<LoginPage />);
 
     const usernameInput = screen.getByLabelText(/用户名/i);
     const passwordInput = screen.getByLabelText(/密码/i);
@@ -101,11 +93,7 @@ describe('LoginPage', () => {
       }
     });
 
-    render(
-      <BrowserRouter>
-        <LoginPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<LoginPage />);
 
     const usernameInput = screen.getByLabelText(/用户名/i);
     const passwordInput = screen.getByLabelText(/密码/i);
@@ -119,30 +107,25 @@ describe('LoginPage', () => {
     }
 
     await waitFor(() => {
-      expect(screen.getByText(/登录失败/i)).toBeInTheDocument();
+      // The server's error message is shown as-is, not the generic
+      // loginFailed copy (that only appears when there is no server message).
+      expect(screen.getByText('Invalid credentials')).toBeInTheDocument();
     });
   });
 
   it('navigates to register page when clicking register link', () => {
-    render(
-      <BrowserRouter>
-        <LoginPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<LoginPage />);
 
-    const registerLink = screen.getByText(/注册新账户/i);
-    expect(registerLink).toBeInTheDocument();
-    expect(registerLink).toHaveAttribute('href', '/register');
+    // The form link text is just "注册" (t.common.register); the Navbar has
+    // one too, so check that one of them points at /register.
+    const registerLinks = screen.getAllByRole('link', { name: '注册' });
+    expect(registerLinks.some((l) => l.getAttribute('href') === '/register')).toBe(true);
   });
 
   it('shows loading state during login', async () => {
     mockLogin.mockReturnValue(new Promise(() => {}));
 
-    render(
-      <BrowserRouter>
-        <LoginPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<LoginPage />);
 
     const usernameInput = screen.getByLabelText(/用户名/i);
     const passwordInput = screen.getByLabelText(/密码/i);
@@ -156,7 +139,7 @@ describe('LoginPage', () => {
     }
 
     await waitFor(() => {
-      expect(screen.getByText(/登录中\.\.\./i)).toBeInTheDocument();
+      expect(screen.getByText(/加载中/i)).toBeInTheDocument();
     });
   });
 
@@ -169,11 +152,7 @@ describe('LoginPage', () => {
       }
     });
 
-    render(
-      <BrowserRouter>
-        <LoginPage />
-      </BrowserRouter>
-    );
+    renderWithProviders(<LoginPage />);
 
     const usernameInput = screen.getByLabelText(/用户名/i);
     const passwordInput = screen.getByLabelText(/密码/i);
@@ -187,13 +166,13 @@ describe('LoginPage', () => {
     }
 
     await waitFor(() => {
-      expect(screen.getByText(/登录失败/i)).toBeInTheDocument();
+      expect(screen.getByText('Invalid credentials')).toBeInTheDocument();
     });
 
     fireEvent.change(usernameInput, { target: { value: 'newuser' } });
 
     await waitFor(() => {
-      expect(screen.queryByText(/登录失败/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('Invalid credentials')).not.toBeInTheDocument();
     });
   });
 });
