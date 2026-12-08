@@ -64,17 +64,58 @@ Registry installation endpoints:
 
 ## Quick Start
 
+Five minutes, end to end: start the stack, create an admin, publish the
+bundled example skill, and install it into a scratch project.
+
 ### Prerequisites
 
 - Docker 24+
 - Docker Compose v2
-- Rust 1.94+ for local Rust CLI development
+- Rust 1.94+ and Cargo, only if you want to build the `skhub` CLI from source
 
-### Start the stack
+### 1. Clone the repo
 
 ```bash
 git clone https://github.com/heibailouzhu/skillshub.git
 cd skillshub
+```
+
+### 2. Set a strong JWT secret and an admin account
+
+Copy the root env template and fill in real values (`.env` is git-ignored;
+never commit real secrets). Compose refuses to start if a required variable
+is missing or empty, and the backend additionally refuses to start with a
+placeholder or shorter-than-32-characters `JWT_SECRET`:
+
+```bash
+cp .env.example .env
+openssl rand -hex 32   # JWT_SECRET — paste the output into .env
+openssl rand -hex 16   # POSTGRES_PASSWORD — paste the output into .env
+```
+
+(`backend/.env.example` is only for running the backend locally outside
+Docker: `cp backend/.env.example backend/.env`.)
+
+Then add the three admin bootstrap variables to `docker-compose.yml` under
+`backend` → `environment` — they are not part of the root `.env` template:
+
+```yaml
+environment:
+  ADMIN_USERNAME: admin
+  ADMIN_EMAIL: admin@example.com
+  ADMIN_PASSWORD: <a strong password, at least 12 characters>
+```
+
+Notes:
+
+- The backend creates the admin user on first start if all three variables are set.
+- If a user with the same username or email already exists, the backend upgrades that user to `is_admin = true`.
+- `ADMIN_PASSWORD` must be at least 12 characters.
+- If any of the three variables is missing, admin bootstrap is skipped.
+
+### 3. Start the stack
+
+```bash
 docker compose up -d --build
 ```
 
@@ -84,20 +125,40 @@ Available endpoints after startup:
 - Backend health check: `http://localhost:8080/health`
 - OpenAPI JSON: `http://localhost:8080/api/docs/openapi.json`
 
-### Production Admin Bootstrap
+### 4. Publish the example skill
 
-To provision an administrator account at startup, set all three backend environment variables:
+Build the CLI once:
 
-- `ADMIN_USERNAME`
-- `ADMIN_EMAIL`
-- `ADMIN_PASSWORD`
+```bash
+cd cli
+cargo build --release
+```
 
-Notes:
+Point it at the local backend (the CLI default repository is
+`http://127.0.0.1:3000`, which is not where Compose runs the backend), log in
+as the admin you bootstrapped, and publish the bundled example. The title and
+version are read from `examples/hello-skill/SKILL.md` frontmatter, so no
+`--title` is needed, and the skill is published immediately, ready to install:
 
-- The backend creates the admin user if it does not exist.
-- If a user with the same username or email already exists, the backend upgrades that user to `is_admin = true`.
-- `ADMIN_PASSWORD` must be at least 12 characters.
-- If any of the three variables is missing, admin bootstrap is skipped.
+```bash
+./target/release/skhub config set-repo http://localhost:8080
+./target/release/skhub login -u admin -p <your ADMIN_PASSWORD>
+./target/release/skhub publish --from ../examples/hello-skill
+```
+
+You can publish the same skill from the web UI at `http://localhost` instead.
+
+### 5. Install it into a scratch project
+
+```bash
+mkdir -p /tmp/my-project && cd /tmp/my-project
+/path/to/skillshub/cli/target/release/skhub install hello-skill --codex
+```
+
+This writes the skill to `.codex/skills/hello-skill/` and adds a managed
+reference block to `.codex/AGENTS.md`. Swap `--codex` for `--cursor`,
+`--claude`, or `--openclaw` for the other targets; see
+[docs/CLI-RUST.md](docs/CLI-RUST.md) for the full command list.
 
 ## Local Development
 
@@ -138,6 +199,7 @@ skillshub/
 ├── cli/           # Rust skhub CLI
 ├── docs/               # current project documentation
 ├── docker-compose.yml  # full-stack local deployment
+├── examples/           # example skills, e.g. examples/hello-skill
 ├── README.md
 └── README-zh.md
 ```

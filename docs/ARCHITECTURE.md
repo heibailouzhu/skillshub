@@ -147,9 +147,9 @@ CLI 位于 `cli/`，使用 Rust + clap，命令名为 `skhub`。
 
 当前安装目标：
 
-- Codex：`.agents/skills/<slug>/`
+- Codex：`.codex/skills/<slug>/`，并在 `.codex/AGENTS.md` 中维护受管引用块
 - Cursor：`.cursor/rules/skhub-<slug>.mdc`
-- Claude Code：`CLAUDE.md` + `.skhub/claude/*`
+- Claude Code：`.claude/skills/<slug>/`，并在 `CLAUDE.md` 中维护受管引用块
 - OpenClaw：`skills/<slug>/`
 
 ## 前端架构

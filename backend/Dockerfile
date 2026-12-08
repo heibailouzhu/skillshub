@@ -50,6 +50,14 @@ COPY --from=builder /app/target/release/backend /app/backend
 # Copy migrations
 COPY --from=builder /app/migrations /app/migrations
 
+# Pre-create the skill package storage directory. The backend stores
+# uploaded packages under the relative path "storage", which resolves to
+# /app/storage (WORKDIR /app). docker-compose.yml mounts the named volume
+# skillshub_storage here; Docker copies the image directory's ownership
+# into a fresh volume, so the directory must already exist and belong to
+# appuser, otherwise the non-root backend process cannot write to it.
+RUN mkdir -p /app/storage
+
 # Change ownership
 RUN chown -R appuser:appuser /app
 

@@ -169,3 +169,89 @@ pub fn package_skill_dir(skill_dir: &Path, output_path: &Path) -> Result<Package
         hash: format!("{:x}", hasher.finalize()),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zip::ZipArchive;
+
+    fn write_file(path: &Path, content: &str) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(path, content).unwrap();
+    }
+
+    fn sample_skill_dir() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        write_file(
+            &dir.path().join("SKILL.md"),
+            "---\nname: demo-skill\ndescription: A demo skill\ntags: [demo, test]\n---\n\n# Demo\n",
+        );
+        write_file(&dir.path().join("docs/guide.md"), "# Guide\n");
+        write_file(&dir.path().join("manifest.json"), "{}");
+        dir
+    }
+
+    #[test]
+    fn parse_frontmatter_reads_name_description_and_tags() {
+        let dir = sample_skill_dir();
+        let metadata = parse_skill_markdown(dir.path()).unwrap();
+        assert_eq!(metadata.frontmatter.name.as_deref(), Some("demo-skill"));
+        assert_eq!(
+            metadata.frontmatter.description.as_deref(),
+            Some("A demo skill")
+        );
+        assert_eq!(
+            metadata.frontmatter.tags.unwrap(),
+            vec!["demo".to_string(), "test".to_string()]
+        );
+        assert!(metadata.markdown.contains("# Demo"));
+    }
+
+    #[test]
+    fn parse_skill_markdown_without_frontmatter_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        write_file(&dir.path().join("SKILL.md"), "# Plain skill\n");
+        let metadata = parse_skill_markdown(dir.path()).unwrap();
+        assert!(metadata.frontmatter.name.is_none());
+        assert!(metadata.markdown.contains("# Plain skill"));
+    }
+
+    #[test]
+    fn missing_skill_md_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(parse_skill_markdown(dir.path()).is_err());
+        assert!(package_skill_dir(dir.path(), &dir.path().join("out.zip")).is_err());
+    }
+
+    #[test]
+    fn package_produces_zip_with_safe_entries_and_skips_manifest() {
+        let dir = sample_skill_dir();
+        let out_dir = tempfile::tempdir().unwrap();
+        let output = out_dir.path().join("demo.zip");
+
+        let packaged = package_skill_dir(dir.path(), &output).unwrap();
+        assert_eq!(packaged.output_path, output);
+        assert!(output.exists());
+        // SHA-256 hex
+        assert_eq!(packaged.hash.len(), 64);
+        assert!(packaged.hash.chars().all(|c| c.is_ascii_hexdigit()));
+
+        let file = File::open(&output).unwrap();
+        let mut archive = ZipArchive::new(file).unwrap();
+        let names: Vec<String> = (0..archive.len())
+            .map(|i| archive.by_index(i).unwrap().name().to_string())
+            .collect();
+        assert!(names.contains(&"SKILL.md".to_string()), "{names:?}");
+        assert!(names.contains(&"docs/guide.md".to_string()), "{names:?}");
+        assert!(
+            !names.iter().any(|name| name.eq_ignore_ascii_case("manifest.json")),
+            "manifest.json must not be packaged: {names:?}"
+        );
+        // 打包出的每个条目都必须通过路径安全检查（防 zip slip）
+        for name in &names {
+            assert!(assert_safe_relative_path(name).is_ok(), "{name}");
+        }
+    }
+}

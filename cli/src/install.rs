@@ -308,3 +308,164 @@ pub async fn save_archive(slug: &str, version: &str, bytes: &[u8], force: bool) 
     write_binary(&path, bytes, force).await?;
     Ok(path)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::types::{RegistryBundle, RegistryBundleFile};
+    use tempfile::TempDir;
+
+    fn bundle() -> RegistryBundle {
+        RegistryBundle {
+            slug: "demo-skill".to_string(),
+            version: "0.1.0".to_string(),
+            bundle_hash: "abc".to_string(),
+            files: vec![
+                RegistryBundleFile {
+                    path: "SKILL.md".to_string(),
+                    content: "# Demo skill\n".to_string(),
+                    encoding: "utf-8".to_string(),
+                },
+                RegistryBundleFile {
+                    path: "guides/usage.md".to_string(),
+                    content: "# Usage\n".to_string(),
+                    encoding: "utf-8".to_string(),
+                },
+            ],
+        }
+    }
+
+    fn bundle_with_escape() -> RegistryBundle {
+        RegistryBundle {
+            slug: "evil".to_string(),
+            version: "0.1.0".to_string(),
+            bundle_hash: "abc".to_string(),
+            files: vec![RegistryBundleFile {
+                path: "../escape.md".to_string(),
+                content: "evil".to_string(),
+                encoding: "utf-8".to_string(),
+            }],
+        }
+    }
+
+    #[test]
+    fn parse_target_accepts_all_four_targets() {
+        assert_eq!(parse_target("codex").unwrap(), InstallTarget::Codex);
+        assert_eq!(parse_target("cursor").unwrap(), InstallTarget::Cursor);
+        assert_eq!(parse_target("claude").unwrap(), InstallTarget::Claude);
+        assert_eq!(parse_target("openclaw").unwrap(), InstallTarget::OpenClaw);
+        assert!(parse_target("vscode").is_err());
+        assert!(parse_target("").is_err());
+    }
+
+    #[tokio::test]
+    async fn install_codex_lands_under_dot_codex_skills_and_updates_agents_md() {
+        let tmp = TempDir::new().unwrap();
+        let cwd = tmp.path();
+        let paths = install_bundle(cwd, "demo-skill", None, InstallTarget::Codex, &bundle(), true)
+            .await
+            .unwrap();
+        assert!(cwd.join(".codex/skills/demo-skill/SKILL.md").exists());
+        assert!(cwd
+            .join(".codex/skills/demo-skill/guides/usage.md")
+            .exists());
+        let agents = tokio::fs::read_to_string(cwd.join(".codex/AGENTS.md"))
+            .await
+            .unwrap();
+        assert!(agents.contains("skillshub:managed:start"));
+        assert!(agents.contains("@./skills/demo-skill/SKILL.md"));
+        assert!(paths
+            .iter()
+            .any(|p| p.ends_with(".codex/skills/demo-skill/SKILL.md")));
+    }
+
+    #[tokio::test]
+    async fn install_claude_lands_under_dot_claude_skills_and_updates_claude_md() {
+        let tmp = TempDir::new().unwrap();
+        let cwd = tmp.path();
+        install_bundle(cwd, "demo-skill", None, InstallTarget::Claude, &bundle(), true)
+            .await
+            .unwrap();
+        assert!(cwd.join(".claude/skills/demo-skill/SKILL.md").exists());
+        assert!(cwd
+            .join(".claude/skills/demo-skill/guides/usage.md")
+            .exists());
+        let claude = tokio::fs::read_to_string(cwd.join("CLAUDE.md"))
+            .await
+            .unwrap();
+        assert!(claude.contains("skillshub:managed:start"));
+        assert!(claude.contains("@./.claude/skills/demo-skill/SKILL.md"));
+    }
+
+    #[tokio::test]
+    async fn install_cursor_writes_single_mdc_rule_file() {
+        let tmp = TempDir::new().unwrap();
+        let cwd = tmp.path();
+        let paths = install_bundle(
+            cwd,
+            "demo-skill",
+            Some("Demo skill"),
+            InstallTarget::Cursor,
+            &bundle(),
+            true,
+        )
+        .await
+        .unwrap();
+        let rule = cwd.join(".cursor/rules/skhub-demo-skill.mdc");
+        assert!(rule.exists());
+        let content = tokio::fs::read_to_string(&rule).await.unwrap();
+        assert!(content.contains("description: Demo skill"));
+        assert!(content.contains("alwaysApply: false"));
+        assert!(content.contains("# Demo skill"));
+        assert_eq!(paths, vec![rule.display().to_string()]);
+    }
+
+    #[tokio::test]
+    async fn install_openclaw_lands_under_skills_without_managed_files() {
+        let tmp = TempDir::new().unwrap();
+        let cwd = tmp.path();
+        install_bundle(cwd, "demo-skill", None, InstallTarget::OpenClaw, &bundle(), true)
+            .await
+            .unwrap();
+        assert!(cwd.join("skills/demo-skill/SKILL.md").exists());
+        assert!(cwd.join("skills/demo-skill/guides/usage.md").exists());
+        assert!(!cwd.join(".codex/AGENTS.md").exists());
+        assert!(!cwd.join("CLAUDE.md").exists());
+    }
+
+    #[tokio::test]
+    async fn install_rejects_dotdot_escape_in_bundle_paths() {
+        let tmp = TempDir::new().unwrap();
+        let cwd = tmp.path();
+        let err = install_bundle(cwd, "evil", None, InstallTarget::Codex, &bundle_with_escape(), true)
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("Unsafe bundle path"), "{err}");
+        // 逃逸目标在任何位置都不应出现
+        assert!(!cwd.join("escape.md").exists());
+        assert!(!cwd.join(".codex/skills/escape.md").exists());
+        assert!(!tmp.path().join("escape.md").exists());
+    }
+
+    #[tokio::test]
+    async fn uninstall_codex_removes_skill_and_clears_managed_block() {
+        let tmp = TempDir::new().unwrap();
+        let cwd = tmp.path();
+        install_bundle(cwd, "demo-skill", None, InstallTarget::Codex, &bundle(), true)
+            .await
+            .unwrap();
+        assert!(cwd.join(".codex/skills/demo-skill").exists());
+
+        let removed = uninstall_target(cwd, "demo-skill", InstallTarget::Codex)
+            .await
+            .unwrap();
+        assert!(!cwd.join(".codex/skills/demo-skill").exists());
+        let agents = tokio::fs::read_to_string(cwd.join(".codex/AGENTS.md"))
+            .await
+            .unwrap();
+        assert!(!agents.contains("skillshub:managed:start"));
+        assert!(removed
+            .iter()
+            .any(|p| p.ends_with(".codex/skills/demo-skill")));
+    }
+}

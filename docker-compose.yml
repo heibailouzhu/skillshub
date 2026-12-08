@@ -6,10 +6,14 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: skillshub
-      POSTGRES_PASSWORD: skillshub_password
+      # Required: must be set in the project .env file (see .env.example).
+      # Compose refuses to start if it is unset or empty.
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (generate with: openssl rand -hex 32)}"
       POSTGRES_DB: skillshub
-    ports:
-      - "5432:5432"
+    # No ports mapping by default: postgres is only reachable inside the
+    # skillshub-network. For local debugging, temporarily add:
+    #   ports:
+    #     - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -25,8 +29,10 @@ services:
     image: redis:7-alpine
     container_name: skillshub-redis
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    # No ports mapping by default: redis is only reachable inside the
+    # skillshub-network. For local debugging, temporarily add:
+    #   ports:
+    #     - "127.0.0.1:6379:6379"
     command: redis-server --appendonly yes
     volumes:
       - redis_data:/data
@@ -46,13 +52,21 @@ services:
     container_name: skillshub-backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql://skillshub:skillshub_password@postgres:5432/skillshub
+      DATABASE_URL: "postgresql://skillshub:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/skillshub"
       REDIS_URL: redis://redis:6379
-      JWT_SECRET: your-super-secret-jwt-key-change-in-production
+      # Required: must be set in the project .env file (see .env.example).
+      # Compose refuses to start if it is unset or empty. The backend also
+      # refuses to start with a placeholder or < 32 char secret.
+      JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env (generate with: openssl rand -hex 32)}"
       RUST_LOG: info
       CACHE_TTL: 3600
     ports:
       - "8080:8080"
+    volumes:
+      # Persist uploaded skill packages across container rebuilds.
+      # The backend stores packages under the relative path "storage",
+      # which resolves to /app/storage (WORKDIR /app in the image).
+      - skillshub_storage:/app/storage
     depends_on:
       postgres:
         condition: service_healthy
@@ -91,6 +105,8 @@ volumes:
   postgres_data:
     driver: local
   redis_data:
+    driver: local
+  skillshub_storage:
     driver: local
 
 networks:

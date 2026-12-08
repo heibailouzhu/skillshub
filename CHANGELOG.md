@@ -20,9 +20,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Favorite and rating features / 收藏和评分功能
 - Version management for skills / 技能版本管理
 - Responsive web UI / 响应式 Web 界面
+- Skill ratings table (`skill_ratings`, migration `006_add_skill_ratings.sql`) with trigger-synced `rating_avg` / `rating_count` / 评分表 `skill_ratings`（migration `006_add_skill_ratings.sql`），触发器同步 `rating_avg` / `rating_count`
+- Minimal example skill `examples/hello-skill` (`SKILL.md` + `_meta.json`), installable with `skhub install hello-skill --codex` / 最小示例 skill `examples/hello-skill`（`SKILL.md` + `_meta.json`），可用 `skhub install hello-skill --codex` 安装
 
 ### Changed / 更改
 - Initial release / 初始版本
+- Skill archive storage is persisted in a named Docker volume, so uploads survive container recreation / 技能包存储改为命名卷持久化，容器重建后上传内容不丢失
+- Default secrets tightened: the shipped `JWT_SECRET` placeholder must be replaced with a generated secret before first start / 默认密钥收紧：自带 `JWT_SECRET` 占位值须在首次启动前替换为生成的强密钥
+- 5-minute quickstart in README.md / README-zh.md (strong secret generation, admin bootstrap, publish the example skill, install it into a scratch project) / README.md / README-zh.md 增加 5 分钟快速开始（生成强密钥、初始化管理员、发布示例 skill、装进临时项目）
+- Fixed the Codex install path in docs/ARCHITECTURE.md (`.agents/skills/` → `.codex/skills/`) and the Claude Code path (`.skhub/claude/*` → `.claude/skills/`) to match `cli/src/install.rs` / 修正 docs/ARCHITECTURE.md 里的安装路径（Codex `.agents/skills/` → `.codex/skills/`，Claude Code `.skhub/claude/*` → `.claude/skills/`），与 `cli/src/install.rs` 一致
+
+### Fixed / 修复
+- Restored CI (GitHub Actions) / 恢复 CI（GitHub Actions）
 
 ---
 

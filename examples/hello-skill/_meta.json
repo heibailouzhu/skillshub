@@ -1,0 +1,1 @@
+{"description":"A minimal example skill that introduces itself in one sentence.","name":"hello-skill","slug":"hello-skill","targets":["codex","claude","cursor","openclaw"],"version":"1.0.0"}

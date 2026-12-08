@@ -54,16 +54,56 @@ SkillShub 是一个本地优先、自托管的技能平台，适合个人、团�
 
 ## 快速开始
 
+五分钟走通全流程：启动服务、创建管理员、发布自带示例 skill、再把它装进一个临时项目。
+
 ### 环境要求
 
 - Docker 24+
 - Docker Compose v2
+- Rust 1.94+ 和 Cargo（只在需要从源码编译 `skhub` CLI 时才要）
 
-### 启动服务
+### 1. 克隆仓库
 
 ```bash
 git clone https://github.com/heibailouzhu/skillshub.git
 cd skillshub
+```
+
+### 2. 设置强 JWT 密钥和管理员账号
+
+复制根目录的环境变量模板并填入真实值（`.env` 已进 git 忽略，千万别提交真实
+密钥）。必填变量缺失或为空时 Compose 拒绝启动；`JWT_SECRET` 是占位值或短于
+32 个字符时后端也会拒绝启动：
+
+```bash
+cp .env.example .env
+openssl rand -hex 32   # JWT_SECRET——把输出粘贴进 .env
+openssl rand -hex 16   # POSTGRES_PASSWORD——把输出粘贴进 .env
+```
+
+（`backend/.env.example` 只用于在 Docker 之外本地跑后端：
+`cp backend/.env.example backend/.env`。）
+
+再把三个管理员初始化变量加进 `docker-compose.yml` 的 `backend` →
+`environment`——它们不在根目录 `.env` 模板里：
+
+```yaml
+environment:
+  ADMIN_USERNAME: admin
+  ADMIN_EMAIL: admin@example.com
+  ADMIN_PASSWORD: <强密码，至少 12 个字符>
+```
+
+说明：
+
+- 三个变量齐全时，后端首次启动会创建该管理员账号。
+- 如果同名或同邮箱的用户已存在，后端会把该用户升级为 `is_admin = true`。
+- `ADMIN_PASSWORD` 至少 12 个字符。
+- 缺任何一个变量都会跳过管理员初始化。
+
+### 3. 启动服务
+
+```bash
 docker compose up -d --build
 ```
 
@@ -72,6 +112,39 @@ docker compose up -d --build
 - 前端：`http://localhost`
 - 后端健康检查：`http://localhost:8080/health`
 - OpenAPI JSON：`http://localhost:8080/api/docs/openapi.json`
+
+### 4. 发布示例 skill
+
+先编译一次 CLI：
+
+```bash
+cd cli
+cargo build --release
+```
+
+把 CLI 指向本地后端（CLI 默认仓库地址是 `http://127.0.0.1:3000`，Compose
+的后端并不在这个地址），用刚初始化的管理员登录，再发布自带的示例。
+标题和版本从 `examples/hello-skill/SKILL.md` 的 frontmatter 读取，不需要加
+`--title`；发布后立即生效，可以直接安装：
+
+```bash
+./target/release/skhub config set-repo http://localhost:8080
+./target/release/skhub login -u admin -p <你的 ADMIN_PASSWORD>
+./target/release/skhub publish --from ../examples/hello-skill
+```
+
+也可以改在 `http://localhost` 的 Web 界面里发布同一个 skill。
+
+### 5. 把它装进一个临时项目
+
+```bash
+mkdir -p /tmp/my-project && cd /tmp/my-project
+/path/to/skillshub/cli/target/release/skhub install hello-skill --codex
+```
+
+这会把 skill 写到 `.codex/skills/hello-skill/`，并在 `.codex/AGENTS.md` 里加一段
+受管引用块。把 `--codex` 换成 `--cursor`、`--claude` 或 `--openclaw` 即可装到
+其他目标；完整命令见 [docs/CLI-RUST.md](docs/CLI-RUST.md)。
 
 ## 本地开发
 
