@@ -22,7 +22,7 @@ SkillShub 是一个本地优先、自托管的技能平台，适合个人、团�
 
 - 后端已实现，并带有自动化测试
 - 前端已实现，并接入后端 API
-- Rust CLI 已实现 `config`、`login`、`logout`、`whoami`、`package`、`publish`、`install` 和 `uninstall`
+- Rust CLI 已实现 `config`、`login`、`logout`、`whoami`、`package`、`publish`、`install`、`uninstall`、`list` 和 `search`
 - 已提供完整 Docker Compose 部署方式
 
 ## 核心能力
@@ -32,6 +32,9 @@ SkillShub 是一个本地优先、自托管的技能平台，适合个人、团�
 - 通过 registry API 分发 canonical bundle
 - 在当前项目中安装技能：
   `skhub install <slug> --codex|--cursor|--claude|--openclaw`
+- 浏览和搜索已发布技能：
+  `skhub list [--category <分类>] [--sort <排序字段>]`
+  `skhub search <关键词>`
 - 配置 registry 地址：
   `skhub config`
   `skhub config set-repo <url>`

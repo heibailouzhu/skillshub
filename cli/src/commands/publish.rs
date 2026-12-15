@@ -82,6 +82,12 @@ impl PublishCommand {
             )
             .await?;
 
+        // The archive generated from --from is a build artifact; don't
+        // leave it in the user's skill directory after a successful publish.
+        if self.from.is_some() {
+            let _ = std::fs::remove_file(&archive_path);
+        }
+
         println!("Published {}@{}", skill.slug, skill.version);
         println!("Skill ID: {}", skill.id);
         Ok(())

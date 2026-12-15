@@ -22,7 +22,7 @@ It includes:
 
 - Backend implemented and covered by automated tests
 - Frontend implemented and wired to the backend API
-- Rust CLI implemented with `config`, `login`, `logout`, `whoami`, `package`, `publish`, `install`, and `uninstall`
+- Rust CLI implemented with `config`, `login`, `logout`, `whoami`, `package`, `publish`, `install`, `uninstall`, `list`, and `search`
 - Docker Compose deployment available for the full stack
 
 ## Core Capabilities
@@ -36,6 +36,9 @@ It includes:
   `skhub publish <zip> --title "My Skill"`
 - Install skills into the current project with:
   `skhub install <slug> --codex|--cursor|--claude|--openclaw`
+- Browse and search published skills with:
+  `skhub list [--category <name>] [--sort <field>]`
+  `skhub search <keyword>`
 - Configure registry endpoints with:
   `skhub config set-repo <url>`
   `skhub config show`

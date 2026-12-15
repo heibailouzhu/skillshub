@@ -6,3 +6,5 @@ pub mod logout;
 pub mod package;
 pub mod publish;
 pub mod whoami;
+pub mod list;
+pub mod search;

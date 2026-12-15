@@ -12,6 +12,8 @@ The Rust CLI lives in `cli/` and provides the `skhub` command.
 - `skhub package <dir>`
 - `skhub publish <zip> --title "My Skill"`
 - `skhub install <slug> --codex|--cursor|--claude|--openclaw`
+- `skhub list [--page <n>] [--page-size <n>] [--category <name>] [--sort <field>]`
+- `skhub search <keyword> [--page <n>] [--page-size <n>] [--category <name>]`
 
 ## Local Development
 
@@ -48,3 +50,4 @@ The Rust CLI currently integrates with these backend endpoints:
 - `GET /api/registry/skills/:slug`
 - `GET /api/registry/skills/:slug/versions/:version/bundle`
 - `GET /api/skills/:id/archive`
+- `GET /api/skills?search=&category=&sort_by=&page=&page_size=`

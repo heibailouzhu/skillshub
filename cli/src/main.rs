@@ -14,5 +14,7 @@ async fn main() -> Result<()> {
         Commands::Publish(cmd) => cmd.run().await,
         Commands::Install(cmd) => cmd.run().await,
         Commands::Uninstall(cmd) => cmd.run().await,
+        Commands::List(cmd) => cmd.run().await,
+        Commands::Search(cmd) => cmd.run().await,
     }
 }

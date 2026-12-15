@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand};
 
-use crate::commands::{config::ConfigCommand, install::InstallCommand, login::LoginCommand, logout::LogoutCommand, package::PackageCommand, publish::PublishCommand, uninstall::UninstallCommand, whoami::WhoamiCommand};
+use crate::commands::{config::ConfigCommand, install::InstallCommand, list::ListCommand, login::LoginCommand, logout::LogoutCommand, package::PackageCommand, publish::PublishCommand, search::SearchCommand, uninstall::UninstallCommand, whoami::WhoamiCommand};
 
 #[derive(Debug, Parser)]
 #[command(name = "skhub", version, about = "SkillShub Rust CLI")]
@@ -19,4 +19,8 @@ pub enum Commands {
     Publish(PublishCommand),
     Install(InstallCommand),
     Uninstall(UninstallCommand),
+    /// List published skills
+    List(ListCommand),
+    /// Search published skills by keyword
+    Search(SearchCommand),
 }

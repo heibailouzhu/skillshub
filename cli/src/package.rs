@@ -140,11 +140,21 @@ pub fn package_skill_dir(skill_dir: &Path, output_path: &Path) -> Result<Package
     let mut zip = zip::ZipWriter::new(file);
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     let mut hasher = Sha256::new();
+    // The output archive may live inside the skill dir (publish --from
+    // writes it there). It is created before the walk, so without this
+    // guard the archive would include a truncated copy of itself — and on
+    // the next run, the previous archive too.
+    let output_canonical = output_path.canonicalize().ok();
 
     for entry in WalkDir::new(skill_dir).into_iter().filter_map(|entry| entry.ok()) {
         let path = entry.path();
         if path.is_dir() {
             continue;
+        }
+        if let Some(output) = &output_canonical {
+            if path.canonicalize().ok().as_ref() == Some(output) {
+                continue;
+            }
         }
         let name = path.file_name().and_then(|value| value.to_str()).unwrap_or_default();
         if name.eq_ignore_ascii_case("manifest.json") {
@@ -252,6 +262,29 @@ mod tests {
         // 打包出的每个条目都必须通过路径安全检查（防 zip slip）
         for name in &names {
             assert!(assert_safe_relative_path(name).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn package_excludes_output_archive_inside_skill_dir() {
+        // publish --from writes "<name>-<version>.zip" into the skill dir;
+        // the archive must not include itself (first run) or the previous
+        // archive (repeat runs).
+        let dir = sample_skill_dir();
+        let output = dir.path().join("demo-skill-1.0.0.zip");
+
+        for _ in 0..2 {
+            package_skill_dir(dir.path(), &output).unwrap();
+            let file = File::open(&output).unwrap();
+            let mut archive = ZipArchive::new(file).unwrap();
+            let names: Vec<String> = (0..archive.len())
+                .map(|i| archive.by_index(i).unwrap().name().to_string())
+                .collect();
+            assert!(
+                !names.iter().any(|name| name.ends_with(".zip")),
+                "archive must not contain a nested zip: {names:?}"
+            );
+            assert!(names.contains(&"SKILL.md".to_string()), "{names:?}");
         }
     }
 }
