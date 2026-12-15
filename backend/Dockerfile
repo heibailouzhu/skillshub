@@ -1,5 +1,7 @@
 # Backend Dockerfile for SkillShub
-FROM rust:1.94.0-slim as builder
+# Builder toolchain matches the rustc that resolved Cargo.lock (1.100.1);
+# sqlx 0.8 requires a recent compiler (sqlx 0.7 no longer builds on 1.100).
+FROM rust:1.100.1-slim as builder
 
 # Install build dependencies
 RUN apt-get update && apt-get install -y \

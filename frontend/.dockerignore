@@ -37,7 +37,6 @@ coverage/
 # Docker
 Dockerfile
 .dockerignore
-nginx.conf
 
 # Documentation
 *.md
