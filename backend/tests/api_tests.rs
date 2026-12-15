@@ -5,10 +5,24 @@ use std::sync::atomic::{AtomicU32, Ordering};
 // 使用原子计数器生成唯一的用户名，避免冲突
 static USER_COUNTER: AtomicU32 = AtomicU32::new(0);
 
+// 每次测试运行的唯一后缀：计数器每次从 0 开始，若数据库里已有上次运行的
+// test_user_0，注册会失败、所有依赖注册的测试都会静默跳过。拼上运行时间戳
+// 后，同一数据库上可重复跑。
+fn run_suffix() -> u64 {
+    use std::sync::OnceLock;
+    static SUFFIX: OnceLock<u64> = OnceLock::new();
+    *SUFFIX.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64 % 100_000_000)
+            .unwrap_or(0)
+    })
+}
+
 // 辅助函数：生成唯一的测试用户名
 fn generate_test_username() -> String {
     let count = USER_COUNTER.fetch_add(1, Ordering::SeqCst);
-    format!("test_user_{}", count)
+    format!("test_user_{}_{}", run_suffix(), count)
 }
 
 // 辅助函数：获取测试 API URL
@@ -83,6 +97,53 @@ async fn create_test_skill(client: &Client, base_url: &str, token: &str) -> Opti
         }
         _ => None,
     }
+}
+
+// 辅助函数：创建指定标题/描述/内容的技能，返回技能 ID
+async fn create_skill_with(
+    client: &Client,
+    base_url: &str,
+    token: &str,
+    title: &str,
+    description: &str,
+    content: &str,
+) -> Option<String> {
+    let response = client
+        .post(&format!("{}/api/skills", base_url))
+        .header("Authorization", format!("Bearer {}", token))
+        .json(&json!({
+            "title": title,
+            "description": description,
+            "content": content,
+            "category": "测试",
+            "tags": ["测试"]
+        }))
+        .send()
+        .await;
+
+    match response {
+        Ok(resp) if resp.status().is_success() => {
+            let body: serde_json::Value = resp.json().await.ok()?;
+            body.get("id")
+                .and_then(|id| id.as_str())
+                .map(|s| s.to_string())
+        }
+        _ => None,
+    }
+}
+
+// 辅助函数：百分号编码（reqwest 未启用 query feature，中文查询参数需手动编码）
+fn percent_encode(input: &str) -> String {
+    let mut encoded = String::new();
+    for byte in input.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                encoded.push(byte as char)
+            }
+            _ => encoded.push_str(&format!("%{:02X}", byte)),
+        }
+    }
+    encoded
 }
 
 // ==================== 基础测试 ====================
@@ -241,7 +302,9 @@ async fn test_user_already_exists() {
     // 先注册用户
     if let Some(user_data) = register_test_user(&client, &base_url).await {
         let username = user_data["username"].as_str().unwrap();
-        let email = user_data["email"].as_str().unwrap();
+        // Register response has no email field; register_test_user used
+        // "{username}@example.com".
+        let email = format!("{}@example.com", username);
 
         // 尝试注册相同的用户
         let response = client
@@ -293,8 +356,9 @@ async fn test_create_and_get_skill() {
                 match response {
                     Ok(resp) if resp.status().is_success() => {
                         let body: serde_json::Value = resp.json().await.unwrap();
-                        assert_eq!(body["id"], skill_id);
-                        assert_eq!(body["title"], "Test Skill");
+                        // Detail endpoint wraps the skill: {skill, favorite_count, versions, package}
+                        assert_eq!(body["skill"]["id"], skill_id);
+                        assert_eq!(body["skill"]["title"], "Test Skill");
                         println!("Get skill test passed");
                     }
                     Ok(resp) => {
@@ -467,6 +531,106 @@ async fn test_search_skills() {
             );
         }
     }
+}
+
+#[tokio::test]
+async fn test_search_ranking_and_chinese() {
+    let client = Client::new();
+    let base_url = get_test_api_url();
+
+    // 服务器没起时注册会失败，按现有模式跳过
+    let Some(user_data) = register_test_user(&client, &base_url).await else {
+        println!("Server not running, skipping search ranking test");
+        return;
+    };
+    let username = user_data["username"].as_str().unwrap();
+    let token = login_test_user(&client, &base_url, username)
+        .await
+        .expect("login should succeed once registration succeeded");
+
+    // 每次运行用唯一词，避免历史数据干扰排序断言
+    let uniq = USER_COUNTER.fetch_add(1, Ordering::SeqCst);
+    let term = format!("zebraquantum{}x{}", run_suffix(), uniq);
+
+    let title_hit_id = create_skill_with(
+        &client,
+        &base_url,
+        &token,
+        &format!("{} Guide", term),
+        "ranking test",
+        "ordinary content without the keyword",
+    )
+    .await
+    .expect("create title-hit skill");
+    let content_hit_id = create_skill_with(
+        &client,
+        &base_url,
+        &token,
+        &format!("Ordinary Notes {}", uniq),
+        "ranking test",
+        &format!("a deep dive into {} internals", term),
+    )
+    .await
+    .expect("create content-hit skill");
+    let chinese_id = create_skill_with(
+        &client,
+        &base_url,
+        &token,
+        &format!("中文技能搜索测试{}x{}", run_suffix(), uniq),
+        "中文搜索",
+        "中文内容",
+    )
+    .await
+    .expect("create chinese skill");
+
+    // 英文词搜索：标题命中（权重 A）应排在仅 content 命中（权重 C）之前
+    let response = client
+        .get(&format!(
+            "{}/api/skills?search={}&page_size=50",
+            base_url,
+            percent_encode(&term)
+        ))
+        .send()
+        .await
+        .expect("search request should succeed");
+    assert!(response.status().is_success());
+    let body: serde_json::Value = response.json().await.unwrap();
+    let skills = body["skills"].as_array().expect("skills array");
+    let ids: Vec<&str> = skills.iter().filter_map(|s| s["id"].as_str()).collect();
+    assert!(
+        ids.contains(&content_hit_id.as_str()),
+        "content-hit skill should be in results: {:?}",
+        ids
+    );
+    assert_eq!(
+        ids.first().copied(),
+        Some(title_hit_id.as_str()),
+        "title hit should rank first: {:?}",
+        ids
+    );
+
+    // 中文子串搜索：tsvector 处理不了，靠 ILIKE + trigram 命中
+    let chinese_query = format!("技能搜索测试{}x{}", run_suffix(), uniq);
+    let response = client
+        .get(&format!(
+            "{}/api/skills?search={}&page_size=50",
+            base_url,
+            percent_encode(&chinese_query)
+        ))
+        .send()
+        .await
+        .expect("chinese search request should succeed");
+    assert!(response.status().is_success());
+    let body: serde_json::Value = response.json().await.unwrap();
+    let skills = body["skills"].as_array().expect("skills array");
+    let ids: Vec<&str> = skills.iter().filter_map(|s| s["id"].as_str()).collect();
+    assert!(
+        ids.contains(&chinese_id.as_str()),
+        "chinese skill should be found by substring search: {:?}",
+        ids
+    );
+
+    println!("Search ranking and chinese test passed");
 }
 
 // ==================== 评论测试 ====================
@@ -823,7 +987,8 @@ async fn test_rollback_skill_version() {
                 match response {
                     Ok(resp) if resp.status().is_success() => {
                         let body: serde_json::Value = resp.json().await.unwrap();
-                        assert_eq!(body["current_version"], "1.0.0");
+                        // Rollback returns the updated skill itself.
+                        assert_eq!(body["version"], "1.0.0");
                         println!("Rollback skill version test passed");
                     }
                     Ok(resp) => {

@@ -82,6 +82,19 @@ fn parse_user_id(auth_user: &AuthUser) -> AppResult<Uuid> {
         .map_err(|_| AppError::internal("Invalid user ID", "INVALID_USER_ID"))
 }
 
+/// Escape LIKE/ILIKE wildcards in user input so `%`, `_` and `\` are
+/// matched literally. Pair with `ESCAPE '\'` in the SQL.
+fn escape_like(input: &str) -> String {
+    let mut escaped = String::with_capacity(input.len());
+    for ch in input.chars() {
+        if matches!(ch, '\\' | '%' | '_') {
+            escaped.push('\\');
+        }
+        escaped.push(ch);
+    }
+    escaped
+}
+
 fn slugify(input: &str) -> String {
     let mut slug = String::new();
     let mut prev_dash = false;
@@ -150,10 +163,28 @@ pub async fn list_skills(
         "SELECT COUNT(*) FROM skills s WHERE s.is_published = true AND s.is_deleted = false",
     );
 
-    if let Some(search) = query.search.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
-        let search_like = format!("%{}%", search);
-        base_builder.push(" AND (s.title ILIKE ").push_bind(search_like.clone()).push(" OR COALESCE(s.description, '') ILIKE ").push_bind(search_like.clone()).push(" OR COALESCE(s.content, '') ILIKE ").push_bind(search_like.clone()).push(")");
-        count_builder.push(" AND (s.title ILIKE ").push_bind(search_like.clone()).push(" OR COALESCE(s.description, '') ILIKE ").push_bind(search_like.clone()).push(" OR COALESCE(s.content, '') ILIKE ").push_bind(search_like).push(")");
+    let search_term = query.search.as_deref().map(str::trim).filter(|v| !v.is_empty());
+    if let Some(search) = search_term {
+        // Full-text match (english stemming, weighted title > description >
+        // content > tags) OR literal substring match. The ILIKE branches
+        // cover what tsvector cannot: Chinese substrings and partial words,
+        // and are backed by the pg_trgm GIN indexes from migration 008.
+        // No COALESCE around description/content: NULL ILIKE is NULL, which
+        // is equivalent inside this OR chain and keeps the plain-column
+        // trigram indexes usable.
+        let search_like = format!("%{}%", escape_like(search));
+        for builder in [&mut base_builder, &mut count_builder] {
+            builder
+                .push(" AND (s.search_vector @@ websearch_to_tsquery('english', ")
+                .push_bind(search)
+                .push(") OR s.title ILIKE ")
+                .push_bind(search_like.clone())
+                .push(r" ESCAPE '\' OR s.description ILIKE ")
+                .push_bind(search_like.clone())
+                .push(r" ESCAPE '\' OR s.content ILIKE ")
+                .push_bind(search_like.clone())
+                .push(r" ESCAPE '\')");
+        }
     }
 
     if let Some(category) = query.category.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
@@ -168,28 +199,47 @@ pub async fn list_skills(
         }
     }
 
-    let order_column = match query.sort_by.as_deref() {
-        Some("title") => "s.title",
-        Some("category") => "s.category",
-        Some("download_count") => "s.download_count",
-        Some("rating_avg") => "s.rating_avg",
-        Some("favorite_count") => "COALESCE((SELECT COUNT(*)::INT FROM favorites f WHERE f.skill_id = s.id), 0)",
-        _ => "s.created_at",
-    };
-    let order_direction = match query.sort_order.as_deref() {
-        Some("asc") => "ASC",
-        _ => "DESC",
-    };
+    // When searching without an explicit sort, rank by relevance: weighted
+    // full-text rank first, then trigram title similarity (this is what
+    // orders pure ILIKE hits, e.g. Chinese substrings, where ts_rank is 0).
+    let explicit_sort = matches!(
+        query.sort_by.as_deref(),
+        Some("title" | "category" | "download_count" | "rating_avg" | "favorite_count")
+    );
+    if let (Some(search), false) = (search_term, explicit_sort) {
+        base_builder
+            .push(" ORDER BY ts_rank(s.search_vector, websearch_to_tsquery('english', ")
+            .push_bind(search)
+            .push(")) DESC, similarity(s.title, ")
+            .push_bind(search)
+            .push(") DESC, s.created_at DESC, s.id DESC LIMIT ")
+            .push_bind(page_size)
+            .push(" OFFSET ")
+            .push_bind(offset);
+    } else {
+        let order_column = match query.sort_by.as_deref() {
+            Some("title") => "s.title",
+            Some("category") => "s.category",
+            Some("download_count") => "s.download_count",
+            Some("rating_avg") => "s.rating_avg",
+            Some("favorite_count") => "COALESCE((SELECT COUNT(*)::INT FROM favorites f WHERE f.skill_id = s.id), 0)",
+            _ => "s.created_at",
+        };
+        let order_direction = match query.sort_order.as_deref() {
+            Some("asc") => "ASC",
+            _ => "DESC",
+        };
 
-    base_builder
-        .push(" ORDER BY ")
-        .push(order_column)
-        .push(" ")
-        .push(order_direction)
-        .push(", s.id DESC LIMIT ")
-        .push_bind(page_size)
-        .push(" OFFSET ")
-        .push_bind(offset);
+        base_builder
+            .push(" ORDER BY ")
+            .push(order_column)
+            .push(" ")
+            .push(order_direction)
+            .push(", s.id DESC LIMIT ")
+            .push_bind(page_size)
+            .push(" OFFSET ")
+            .push_bind(offset);
+    }
 
     let skills = base_builder
         .build_query_as::<SkillListItem>()
@@ -666,4 +716,25 @@ pub async fn search_suggestions(
     let suggestions = rows.into_iter().map(|row| row.get("title")).collect();
 
     Ok(Json(SearchSuggestionsResponse { suggestions }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::escape_like;
+
+    #[test]
+    fn escape_like_leaves_plain_text_untouched() {
+        assert_eq!(escape_like("plain text"), "plain text");
+        assert_eq!(escape_like("中文搜索"), "中文搜索");
+        assert_eq!(escape_like(""), "");
+    }
+
+    #[test]
+    fn escape_like_escapes_wildcards_and_backslash() {
+        assert_eq!(escape_like("100%"), r"100\%");
+        assert_eq!(escape_like("a_b"), r"a\_b");
+        assert_eq!(escape_like(r"a\b"), r"a\\b");
+        assert_eq!(escape_like(r"%\*_"), r"\%\\*\_");
+        assert_eq!(escape_like("中文%_"), r"中文\%\_");
+    }
 }

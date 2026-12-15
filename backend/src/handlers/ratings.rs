@@ -294,7 +294,7 @@ pub async fn get_skill_rating_stats(
     let row = sqlx::query(
         "SELECT
             COUNT(*) as total_ratings,
-            COALESCE(AVG(rating), 0) as average_rating
+            COALESCE(AVG(rating), 0)::float8 as average_rating
          FROM skill_ratings
          WHERE skill_id = $1",
     )
